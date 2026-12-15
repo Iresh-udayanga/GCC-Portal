@@ -1,0 +1,14 @@
+@import "tailwindcss";
+
+@theme {
+  --color-gcc-green: #0D4533;
+  --color-gcc-maroon: #6B1D2F;
+  --color-gcc-gold: #B8924A;
+  --color-gcc-bg: #FAFAFA;
+  --color-gcc-surface: #FFFFFF;
+  --color-gcc-border: #E5E7EB;
+  --color-gcc-text: #111827;
+  --color-gcc-muted: #6B7280;
+
+  --font-sans: var(--font-noto-sinhala), var(--font-inter), sans-serif;
+}
