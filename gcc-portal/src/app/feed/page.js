@@ -268,15 +268,20 @@ export default function FeedPage() {
                   >
                     {item.badge}
                   </span>
-                  {item.amount !== undefined && (
-                    <span
-                      className={`text-sm font-bold tabular-nums ${
-                        item.kind === "expense" ? "text-gcc-maroon" : "text-gcc-green"
-                      }`}
-                    >
-                      {item.kind === "expense" ? "-" : "+"} {formatLKR(item.amount)}
-                    </span>
-                  )}
+                  {item.amount !== undefined &&
+                    (item.kind === "donation" && item.amount === 0 ? (
+                      <span className="rounded-md bg-gcc-gold/15 px-2 py-0.5 text-xs font-semibold text-gcc-gold">
+                        {t.itemDonationBadge}
+                      </span>
+                    ) : (
+                      <span
+                        className={`text-sm font-bold tabular-nums ${
+                          item.kind === "expense" ? "text-gcc-maroon" : "text-gcc-green"
+                        }`}
+                      >
+                        {item.kind === "expense" ? "-" : "+"} {formatLKR(item.amount)}
+                      </span>
+                    ))}
                 </div>
 
                 <h3 className="mt-2 text-base font-bold text-gcc-text">{item.title}</h3>

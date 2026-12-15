@@ -396,16 +396,22 @@ export default function FinancesPage() {
                     </div>
 
                     <div className="flex items-center justify-between gap-3 sm:flex-col sm:items-end">
-                      <span
-                        className={`text-sm font-bold tabular-nums ${
-                          entry.kind === "expense"
-                            ? "text-gcc-maroon"
-                            : "text-gcc-green"
-                        }`}
-                      >
-                        {entry.kind === "expense" ? "-" : "+"}{" "}
-                        {formatLKR(entry.amount)}
-                      </span>
+                      {entry.kind === "donation" && entry.amount === 0 ? (
+                        <span className="rounded-md bg-gcc-gold/15 px-2 py-0.5 text-xs font-semibold text-gcc-gold">
+                          {t.itemDonationBadge}
+                        </span>
+                      ) : (
+                        <span
+                          className={`text-sm font-bold tabular-nums ${
+                            entry.kind === "expense"
+                              ? "text-gcc-maroon"
+                              : "text-gcc-green"
+                          }`}
+                        >
+                          {entry.kind === "expense" ? "-" : "+"}{" "}
+                          {formatLKR(entry.amount)}
+                        </span>
+                      )}
 
                       {entry.proofPath && (
                         <button

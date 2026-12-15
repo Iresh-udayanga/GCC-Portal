@@ -120,5 +120,7 @@
   "assignOldPayments": "පැරණි ගෙවීම් නව ගිණුමට සම්බන්ධ කරන්න",
   "selectOfflineRecord": "පැරණි නොබැඳි සාමාජිකයා තෝරන්න...",
   "selectRegisteredMember": "ලියාපදිංචි සාමාජිකයා තෝරන්න...",
-  "assignPaymentsBtn": "ගෙවීම් සම්බන්ධ කරන්න"
+  "assignPaymentsBtn": "ගෙවීම් සම්බන්ධ කරන්න",
+  "itemDonationToggle": "භාණ්ඩ පරිත්‍යාගයක් (මුදල් වටිනාකමක් ගණනය නොකෙරේ)",
+  "itemDonationBadge": "භාණ්ඩ පරිත්‍යාගයක්"
 }

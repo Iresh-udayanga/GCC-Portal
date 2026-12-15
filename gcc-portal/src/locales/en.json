@@ -120,5 +120,7 @@
   "assignOldPayments": "Assign Offline Payments to Registered Member",
   "selectOfflineRecord": "Select offline / unlinked member...",
   "selectRegisteredMember": "Select registered member...",
-  "assignPaymentsBtn": "Assign Payments"
+  "assignPaymentsBtn": "Assign Payments",
+  "itemDonationToggle": "Item Donation (no cash value)",
+  "itemDonationBadge": "Item Donation"
 }

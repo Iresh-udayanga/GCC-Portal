@@ -25,6 +25,7 @@ export function DonationsSection({ donations, currentUserId, defaultDate, onRefr
     purpose_en: "",
     received_date: defaultDate || "",
     is_public: false,
+    is_item: false,
   });
   const [file, setFile] = useState(null);
   const fileInputRef = useRef(null);
@@ -35,7 +36,11 @@ export function DonationsSection({ donations, currentUserId, defaultDate, onRefr
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!form.contributor_name_si.trim() || !form.purpose_si.trim() || !form.amount)
+    if (
+      !form.contributor_name_si.trim() ||
+      !form.purpose_si.trim() ||
+      (!form.is_item && !form.amount)
+    )
       return;
     setSaving(true);
     setErrorMsg("");
@@ -57,7 +62,7 @@ export function DonationsSection({ donations, currentUserId, defaultDate, onRefr
         contributor_name_si: form.contributor_name_si.trim(),
         contributor_name_en: form.contributor_name_en.trim() || null,
         type: form.type,
-        amount: Number(form.amount),
+        amount: form.is_item ? 0 : Number(form.amount),
         purpose_si: form.purpose_si.trim(),
         purpose_en: form.purpose_en.trim() || null,
         received_date: form.received_date,
@@ -76,6 +81,7 @@ export function DonationsSection({ donations, currentUserId, defaultDate, onRefr
         purpose_en: "",
         received_date: getTodayIso(),
         is_public: false,
+        is_item: false,
       });
       setFile(null);
       if (fileInputRef.current) fileInputRef.current.value = "";
@@ -142,6 +148,24 @@ export function DonationsSection({ donations, currentUserId, defaultDate, onRefr
           </div>
         </div>
 
+        <label className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-xl border border-gcc-border bg-gcc-bg px-3.5">
+          <input
+            type="checkbox"
+            checked={form.is_item}
+            onChange={(e) =>
+              setForm((p) => ({
+                ...p,
+                is_item: e.target.checked,
+                amount: e.target.checked ? "0" : p.amount,
+              }))
+            }
+            className="h-4 w-4 accent-gcc-green"
+          />
+          <span className="text-xs font-medium text-gcc-text">
+            {t.itemDonationToggle}
+          </span>
+        </label>
+
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div>
             <label className="mb-1 block text-xs font-medium text-gcc-text">
@@ -157,20 +181,22 @@ export function DonationsSection({ donations, currentUserId, defaultDate, onRefr
             </select>
           </div>
 
-          <div>
-            <label className="mb-1 block text-xs font-medium text-gcc-text">
-              {t.amountLkr} *
-            </label>
-            <input
-              type="number"
-              step="0.01"
-              min="0"
-              required
-              value={form.amount}
-              onChange={(e) => setForm((p) => ({ ...p, amount: e.target.value }))}
-              className="min-h-[44px] w-full rounded-xl border border-gcc-border px-3.5 text-sm tabular-nums outline-none focus:border-gcc-green"
-            />
-          </div>
+          {!form.is_item && (
+            <div>
+              <label className="mb-1 block text-xs font-medium text-gcc-text">
+                {t.amountLkr} *
+              </label>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                required
+                value={form.amount}
+                onChange={(e) => setForm((p) => ({ ...p, amount: e.target.value }))}
+                className="min-h-[44px] w-full rounded-xl border border-gcc-border px-3.5 text-sm tabular-nums outline-none focus:border-gcc-green"
+              />
+            </div>
+          )}
 
           <div>
             <label className="mb-1 block text-xs font-medium text-gcc-text">
@@ -280,9 +306,15 @@ export function DonationsSection({ donations, currentUserId, defaultDate, onRefr
             </div>
 
             <div className="flex items-center gap-2">
-              <span className="text-sm font-bold text-gcc-green tabular-nums">
-                +{formatLKR(d.amount)}
-              </span>
+              {Number(d.amount) === 0 ? (
+                <span className="rounded-md bg-gcc-gold/15 px-2 py-0.5 text-xs font-semibold text-gcc-gold">
+                  {t.itemDonationBadge}
+                </span>
+              ) : (
+                <span className="text-sm font-bold text-gcc-green tabular-nums">
+                  +{formatLKR(d.amount)}
+                </span>
+              )}
               {d.proof_url && (
                 <button
                   onClick={() => openProof(d.proof_url)}
