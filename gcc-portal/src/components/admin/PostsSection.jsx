@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useLanguage } from "../../context/LanguageContext";
 import { createClient } from "../../lib/supabase/client";
 import { uploadToStorage } from "../../lib/format";
@@ -28,6 +28,8 @@ export function PostsSection({ posts, currentUserId, onRefresh }) {
   });
   const [imageFile, setImageFile] = useState(null);
   const [attachmentFile, setAttachmentFile] = useState(null);
+  const imageInputRef = useRef(null);
+  const attachmentInputRef = useRef(null);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
@@ -80,6 +82,8 @@ export function PostsSection({ posts, currentUserId, onRefresh }) {
       });
       setImageFile(null);
       setAttachmentFile(null);
+      if (imageInputRef.current) imageInputRef.current.value = "";
+      if (attachmentInputRef.current) attachmentInputRef.current.value = "";
       setSuccessMsg(t.savedSuccess);
       await onRefresh();
     } catch (err) {
@@ -187,6 +191,7 @@ export function PostsSection({ posts, currentUserId, onRefresh }) {
               {t.imageOptional}
             </label>
             <input
+              ref={imageInputRef}
               type="file"
               accept="image/*"
               onChange={(e) => setImageFile(e.target.files?.[0] || null)}
@@ -198,6 +203,7 @@ export function PostsSection({ posts, currentUserId, onRefresh }) {
               {t.attachmentOptional}
             </label>
             <input
+              ref={attachmentInputRef}
               type="file"
               accept=".pdf"
               onChange={(e) => setAttachmentFile(e.target.files?.[0] || null)}

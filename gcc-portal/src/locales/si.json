@@ -110,5 +110,15 @@
   "memberRoles": "පරිපාලක තනතුරු කළමනාකරණය",
   "promoteAdmin": "Admin කරන්න",
   "demoteMember": "Member කරන්න",
-  "noFeedItems": "තවම පුවත් හෝ ගනුදෙනු නොමැත"
+  "noFeedItems": "තවම පුවත් හෝ ගනුදෙනු නොමැත",
+  "feedTab": "පුවත් සහ ගනුදෙනු",
+  "monthlyFeesStatus": "මාසික සාමාජික ගෙවීම්",
+  "defaultMonthlyFee": "මාසික ගාස්තුව (රු.)",
+  "selectMonths": "ගෙවන මාස තෝරන්න",
+  "perMonth": "මාසයකට",
+  "total": "මුළු මුදල",
+  "assignOldPayments": "පැරණි ගෙවීම් නව ගිණුමට සම්බන්ධ කරන්න",
+  "selectOfflineRecord": "පැරණි නොබැඳි සාමාජිකයා තෝරන්න...",
+  "selectRegisteredMember": "ලියාපදිංචි සාමාජිකයා තෝරන්න...",
+  "assignPaymentsBtn": "ගෙවීම් සම්බන්ධ කරන්න"
 }

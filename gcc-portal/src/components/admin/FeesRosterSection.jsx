@@ -3,8 +3,18 @@
 import { useMemo, useState } from "react";
 import { useLanguage } from "../../context/LanguageContext";
 import { createClient } from "../../lib/supabase/client";
-import { formatLKR, getMonthName } from "../../lib/format";
-import { CheckCircle2, Plus, Search, X } from "lucide-react";
+import { formatLKR, getMonthName, getTodayIso } from "../../lib/format";
+import { Check, Plus, Search, X } from "lucide-react";
+
+const SHORT_MONTHS_EN = [
+  "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
+
+const SHORT_MONTHS_SI = [
+  "ජන", "පෙබ", "මාර්", "අප්‍රේ", "මැයි", "ජූනි",
+  "ජූලි", "අගෝ", "සැප්", "ඔක්", "නොවැ", "දෙසැ",
+];
 
 export function FeesRosterSection({
   members,
@@ -19,7 +29,8 @@ export function FeesRosterSection({
   const { lang, t, localizedField } = useLanguage();
   const supabase = createClient();
 
-  const currentYear = new Date().getFullYear();
+  const currentYear = selectedYear;
+  const [defaultFee, setDefaultFee] = useState("300");
   const [search, setSearch] = useState("");
   const [showAddModal, setShowAddModal] = useState(false);
   const [newMember, setNewMember] = useState({
@@ -29,25 +40,28 @@ export function FeesRosterSection({
   });
 
   const [payTarget, setPayTarget] = useState(null);
+  const [selectedMonths, setSelectedMonths] = useState([]);
   const [payForm, setPayForm] = useState({
-    amount: "500",
+    amount: "300",
     payment_method: "cash",
-    payment_date: new Date().toISOString().slice(0, 10),
+    payment_date: "",
     notes: "",
   });
 
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
 
-  const paidByMemberId = useMemo(() => {
+  // Map: memberId -> { [month]: paymentRow }
+  const paymentsByMember = useMemo(() => {
     const map = {};
     for (const p of payments) {
-      if (p.year === selectedYear && p.month === selectedMonth && p.status === "paid") {
-        map[p.club_member_id] = p;
+      if (p.year === selectedYear && p.status === "paid") {
+        if (!map[p.club_member_id]) map[p.club_member_id] = {};
+        map[p.club_member_id][p.month] = p;
       }
     }
     return map;
-  }, [payments, selectedYear, selectedMonth]);
+  }, [payments, selectedYear]);
 
   const filteredMembers = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -85,37 +99,46 @@ export function FeesRosterSection({
     setSaving(false);
   };
 
-  const openPayModal = (member) => {
-    const existing = paidByMemberId[member.id];
+  const openPayModal = (member, initialMonth = selectedMonth) => {
+    const memberMonths = paymentsByMember[member.id] || {};
+    const existing = memberMonths[initialMonth];
     setPayTarget(member);
+    setSelectedMonths(initialMonth ? [initialMonth] : []);
     setPayForm({
-      amount: existing ? String(existing.amount) : "500",
+      amount: existing ? String(existing.amount) : defaultFee || "300",
       payment_method: existing?.payment_method || "cash",
-      payment_date: existing?.payment_date || new Date().toISOString().slice(0, 10),
+      payment_date: existing?.payment_date || getTodayIso(),
       notes: existing?.notes || "",
     });
   };
 
+  const toggleMonth = (m) => {
+    setSelectedMonths((prev) =>
+      prev.includes(m) ? prev.filter((x) => x !== m) : [...prev, m].sort((a, b) => a - b)
+    );
+  };
+
   const handleMarkPaid = async (e) => {
     e.preventDefault();
-    if (!payTarget) return;
+    if (!payTarget || selectedMonths.length === 0) return;
     setSaving(true);
     setErrorMsg("");
 
-    const { error } = await supabase.from("membership_payments").upsert(
-      {
-        club_member_id: payTarget.id,
-        year: selectedYear,
-        month: selectedMonth,
-        status: "paid",
-        amount: Number(payForm.amount || 0),
-        payment_method: payForm.payment_method,
-        payment_date: payForm.payment_date,
-        marked_by: currentUserId,
-        notes: payForm.notes.trim() || null,
-      },
-      { onConflict: "club_member_id,year,month" }
-    );
+    const rows = selectedMonths.map((m) => ({
+      club_member_id: payTarget.id,
+      year: selectedYear,
+      month: m,
+      status: "paid",
+      amount: Number(payForm.amount || 0),
+      payment_method: payForm.payment_method,
+      payment_date: payForm.payment_date,
+      marked_by: currentUserId,
+      notes: payForm.notes.trim() || null,
+    }));
+
+    const { error } = await supabase
+      .from("membership_payments")
+      .upsert(rows, { onConflict: "club_member_id,year,month" });
 
     if (error) {
       setErrorMsg(error.message);
@@ -126,6 +149,8 @@ export function FeesRosterSection({
     setSaving(false);
   };
 
+  const shortMonths = lang === "en" ? SHORT_MONTHS_EN : SHORT_MONTHS_SI;
+
   return (
     <div className="space-y-4">
       {errorMsg && (
@@ -134,8 +159,9 @@ export function FeesRosterSection({
         </div>
       )}
 
+      {/* Top Controls: Year, Highlight Month, Editable Monthly Fee, Add Member */}
       <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-gcc-border bg-white p-3">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <select
             value={selectedYear}
             onChange={(e) => onYearChange(Number(e.target.value))}
@@ -159,6 +185,20 @@ export function FeesRosterSection({
               </option>
             ))}
           </select>
+
+          <div className="flex items-center gap-1.5 rounded-xl border border-gcc-border bg-gcc-bg px-2.5">
+            <span className="text-[11px] font-medium text-gcc-muted">
+              {t.defaultMonthlyFee}:
+            </span>
+            <input
+              type="number"
+              min="0"
+              step="10"
+              value={defaultFee}
+              onChange={(e) => setDefaultFee(e.target.value)}
+              className="min-h-[40px] w-20 bg-transparent text-xs font-bold text-gcc-text tabular-nums outline-none"
+            />
+          </div>
         </div>
 
         <button
@@ -181,54 +221,78 @@ export function FeesRosterSection({
         />
       </div>
 
-      <div className="space-y-2.5">
+      {/* Member Cards with 12-Month Paid / Unpaid Grid */}
+      <div className="space-y-3">
         {filteredMembers.map((m) => {
-          const paidRecord = paidByMemberId[m.id];
+          const memberMonths = paymentsByMember[m.id] || {};
+          const paidCount = Object.keys(memberMonths).length;
+
           return (
             <div
               key={m.id}
-              className="flex flex-col justify-between gap-3 rounded-xl border border-gcc-border bg-white p-4 sm:flex-row sm:items-center"
+              className="rounded-xl border border-gcc-border bg-white p-4"
             >
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="text-sm font-bold text-gcc-text">
-                    {localizedField(m.display_name_si, m.display_name_en)}
-                  </h3>
-                  <span
-                    className={`rounded-md px-2 py-0.5 text-[10px] font-semibold ${
-                      m.profile_id
-                        ? "bg-gcc-green/10 text-gcc-green"
-                        : "bg-gcc-gold/15 text-gcc-gold"
-                    }`}
-                  >
-                    {m.profile_id ? t.registered : t.offlineUnlinked}
-                  </span>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-sm font-bold text-gcc-text">
+                      {localizedField(m.display_name_si, m.display_name_en)}
+                    </h3>
+                    <span
+                      className={`rounded-md px-2 py-0.5 text-[10px] font-semibold ${
+                        m.profile_id
+                          ? "bg-gcc-green/10 text-gcc-green"
+                          : "bg-gcc-gold/15 text-gcc-gold"
+                      }`}
+                    >
+                      {m.profile_id ? t.registered : t.offlineUnlinked}
+                    </span>
+                    <span className="rounded-md bg-gcc-bg px-2 py-0.5 text-[10px] font-semibold text-gcc-muted tabular-nums">
+                      {paidCount}/12 {t.paid}
+                    </span>
+                  </div>
+                  {m.phone_number && (
+                    <p className="mt-0.5 text-xs text-gcc-muted tabular-nums">
+                      {m.phone_number}
+                    </p>
+                  )}
                 </div>
-                {m.phone_number && (
-                  <p className="mt-0.5 text-xs text-gcc-muted tabular-nums">
-                    {m.phone_number}
-                  </p>
-                )}
-              </div>
 
-              {paidRecord ? (
                 <button
-                  onClick={() => openPayModal(m)}
-                  className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl border border-gcc-green/30 bg-gcc-green/10 px-3.5 text-xs font-semibold text-gcc-green tabular-nums"
-                >
-                  <CheckCircle2 className="h-4 w-4" />
-                  <span>
-                    {t.alreadyPaid} ({formatLKR(paidRecord.amount)})
-                  </span>
-                </button>
-              ) : (
-                <button
-                  onClick={() => openPayModal(m)}
-                  className="min-h-[44px] shrink-0 rounded-xl bg-gcc-green px-4 text-xs font-semibold text-white hover:opacity-95"
+                  onClick={() => openPayModal(m, selectedMonth)}
+                  className="min-h-[40px] shrink-0 rounded-xl bg-gcc-green px-3.5 text-xs font-semibold text-white hover:opacity-95"
                 >
                   {t.markPaid}
                 </button>
-              )}
+              </div>
+
+              {/* 12-month Paid vs Unpaid strip */}
+              <div className="mt-3 grid grid-cols-6 gap-1.5 sm:grid-cols-12">
+                {Array.from({ length: 12 }, (_, i) => i + 1).map((monthNum) => {
+                  const rec = memberMonths[monthNum];
+                  const isPaid = Boolean(rec);
+                  return (
+                    <button
+                      key={monthNum}
+                      type="button"
+                      onClick={() => openPayModal(m, monthNum)}
+                      title={
+                        isPaid
+                          ? `${getMonthName(monthNum, lang)}: ${formatLKR(rec.amount)}`
+                          : `${getMonthName(monthNum, lang)}: ${t.pending}`
+                      }
+                      className={`flex min-h-[36px] flex-col items-center justify-center rounded-lg border px-1 text-[10px] font-semibold transition ${
+                        isPaid
+                          ? "border-gcc-green/40 bg-gcc-green/10 text-gcc-green"
+                          : "border-gcc-border bg-gcc-bg text-gcc-muted hover:border-gcc-green/40"
+                      }`}
+                    >
+                      <span>{shortMonths[monthNum - 1]}</span>
+                      {isPaid && <Check className="h-2.5 w-2.5" />}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           );
         })}
@@ -312,14 +376,14 @@ export function FeesRosterSection({
         </div>
       )}
 
-      {/* Mark Paid Modal */}
+      {/* Multi-Month Mark Paid Modal */}
       {payTarget && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
           onClick={() => setPayTarget(null)}
         >
           <div
-            className="w-full max-w-md rounded-xl border border-gcc-border bg-white p-5"
+            className="max-h-[90vh] w-full max-w-md overflow-auto rounded-xl border border-gcc-border bg-white p-5"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-4 flex items-center justify-between">
@@ -332,7 +396,7 @@ export function FeesRosterSection({
                     payTarget.display_name_si,
                     payTarget.display_name_en
                   )}{" "}
-                  • {getMonthName(selectedMonth, lang)} {selectedYear}
+                  • {selectedYear}
                 </p>
               </div>
               <button
@@ -345,8 +409,38 @@ export function FeesRosterSection({
 
             <form onSubmit={handleMarkPaid} className="space-y-3">
               <div>
+                <label className="mb-1.5 block text-xs font-medium text-gcc-text">
+                  {t.selectMonths} ({selectedMonths.length})
+                </label>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => {
+                    const isSelected = selectedMonths.includes(m);
+                    const alreadyPaid = Boolean(
+                      paymentsByMember[payTarget.id]?.[m]
+                    );
+                    return (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => toggleMonth(m)}
+                        className={`min-h-[38px] rounded-lg border px-2 text-xs font-semibold transition ${
+                          isSelected
+                            ? "border-gcc-green bg-gcc-green text-white"
+                            : alreadyPaid
+                            ? "border-gcc-green/30 bg-gcc-green/10 text-gcc-green"
+                            : "border-gcc-border bg-gcc-bg text-gcc-muted"
+                        }`}
+                      >
+                        {shortMonths[m - 1]}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
                 <label className="mb-1 block text-xs font-medium text-gcc-text">
-                  {t.amountLkr} *
+                  {t.amountLkr} ({t.perMonth}) *
                 </label>
                 <input
                   type="number"
@@ -359,6 +453,9 @@ export function FeesRosterSection({
                   }
                   className="min-h-[44px] w-full rounded-xl border border-gcc-border px-3.5 text-sm tabular-nums outline-none focus:border-gcc-green"
                 />
+                <p className="mt-1 text-xs font-semibold text-gcc-green tabular-nums">
+                  {t.total}: {formatLKR(Number(payForm.amount || 0) * selectedMonths.length)}
+                </p>
               </div>
 
               <div>
@@ -408,7 +505,7 @@ export function FeesRosterSection({
 
               <button
                 type="submit"
-                disabled={saving}
+                disabled={saving || selectedMonths.length === 0}
                 className="min-h-[44px] w-full rounded-xl bg-gcc-green text-sm font-semibold text-white hover:opacity-95 disabled:opacity-50"
               >
                 {saving ? "..." : t.save}

@@ -110,5 +110,15 @@
   "memberRoles": "Admin Role Management",
   "promoteAdmin": "Make Admin",
   "demoteMember": "Make Member",
-  "noFeedItems": "No feed posts or transactions yet"
+  "noFeedItems": "No feed posts or transactions yet",
+  "feedTab": "Feed",
+  "monthlyFeesStatus": "Monthly Member Fees",
+  "defaultMonthlyFee": "Monthly Fee (LKR)",
+  "selectMonths": "Select Months",
+  "perMonth": "Per Month",
+  "total": "Total",
+  "assignOldPayments": "Assign Offline Payments to Registered Member",
+  "selectOfflineRecord": "Select offline / unlinked member...",
+  "selectRegisteredMember": "Select registered member...",
+  "assignPaymentsBtn": "Assign Payments"
 }

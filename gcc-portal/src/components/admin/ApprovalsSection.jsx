@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useLanguage } from "../../context/LanguageContext";
 import { createClient } from "../../lib/supabase/client";
-import { Check, Shield, UserCheck } from "lucide-react";
+import { Check, Link2, Shield, UserCheck } from "lucide-react";
 
 export function ApprovalsSection({
   pendingProfiles,
@@ -17,6 +17,9 @@ export function ApprovalsSection({
   const supabase = createClient();
 
   const [selectedLink, setSelectedLink] = useState({});
+  const [mergeOfflineId, setMergeOfflineId] = useState("");
+  const [mergeProfileId, setMergeProfileId] = useState("");
+  const [merging, setMerging] = useState(false);
   const [busyId, setBusyId] = useState(null);
   const [errorMsg, setErrorMsg] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
@@ -75,6 +78,45 @@ export function ApprovalsSection({
       await onRefresh();
     }
     setBusyId(null);
+  };
+
+  const handleMergeOffline = async (e) => {
+    e.preventDefault();
+    if (!mergeOfflineId || !mergeProfileId) return;
+    setMerging(true);
+    setErrorMsg("");
+    setSuccessMsg("");
+
+    try {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      if (!session) throw new Error("Not authenticated");
+
+      const res = await fetch("/api/admin/merge-member", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({
+          unlinkedClubMemberId: mergeOfflineId,
+          targetProfileId: mergeProfileId,
+        }),
+      });
+
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error || "Failed to assign payments");
+
+      setMergeOfflineId("");
+      setMergeProfileId("");
+      setSuccessMsg(t.savedSuccess);
+      await onRefresh();
+    } catch (err) {
+      setErrorMsg(err.message);
+    } finally {
+      setMerging(false);
+    }
   };
 
   return (
@@ -154,6 +196,58 @@ export function ApprovalsSection({
           </div>
         )}
       </div>
+
+      {unlinkedMembers.length > 0 && approvedProfiles.length > 0 && (
+        <form
+          onSubmit={handleMergeOffline}
+          className="space-y-3 rounded-xl border border-gcc-border bg-white p-4"
+        >
+          <h2 className="flex items-center gap-2 text-sm font-bold text-gcc-text">
+            <Link2 className="h-4 w-4 text-gcc-green" />
+            {t.assignOldPayments}
+          </h2>
+
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <select
+              required
+              value={mergeOfflineId}
+              onChange={(e) => setMergeOfflineId(e.target.value)}
+              className="min-h-[44px] w-full rounded-xl border border-gcc-border bg-gcc-bg px-3 text-xs text-gcc-text outline-none focus:border-gcc-green"
+            >
+              <option value="">{t.selectOfflineRecord}</option>
+              {unlinkedMembers.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {localizedField(m.display_name_si, m.display_name_en)}
+                  {m.phone_number ? ` (${m.phone_number})` : ""}
+                </option>
+              ))}
+            </select>
+
+            <select
+              required
+              value={mergeProfileId}
+              onChange={(e) => setMergeProfileId(e.target.value)}
+              className="min-h-[44px] w-full rounded-xl border border-gcc-border bg-gcc-bg px-3 text-xs text-gcc-text outline-none focus:border-gcc-green"
+            >
+              <option value="">{t.selectRegisteredMember}</option>
+              {approvedProfiles.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {localizedField(p.full_name_si, p.full_name_en)} ({p.email})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <button
+            type="submit"
+            disabled={merging || !mergeOfflineId || !mergeProfileId}
+            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-gcc-green px-4 text-xs font-semibold text-white hover:opacity-95 disabled:opacity-50"
+          >
+            <Link2 className="h-4 w-4" />
+            {merging ? "..." : t.assignPaymentsBtn}
+          </button>
+        </form>
+      )}
 
       {currentUserRole === "super_admin" && (
         <div className="rounded-xl border border-gcc-border bg-white p-4">

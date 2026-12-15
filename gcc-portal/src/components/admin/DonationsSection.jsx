@@ -1,13 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useLanguage } from "../../context/LanguageContext";
 import { createClient } from "../../lib/supabase/client";
-import { formatLKR, resolveStorageUrl, uploadToStorage } from "../../lib/format";
+import {
+  formatLKR,
+  getTodayIso,
+  resolveStorageUrl,
+  uploadToStorage,
+} from "../../lib/format";
 import { ProofModal } from "../ProofModal";
 import { Globe, Receipt } from "lucide-react";
 
-export function DonationsSection({ donations, currentUserId, onRefresh }) {
+export function DonationsSection({ donations, currentUserId, defaultDate, onRefresh }) {
   const { t, localizedField } = useLanguage();
   const supabase = createClient();
 
@@ -18,10 +23,11 @@ export function DonationsSection({ donations, currentUserId, onRefresh }) {
     amount: "",
     purpose_si: "",
     purpose_en: "",
-    received_date: new Date().toISOString().slice(0, 10),
+    received_date: defaultDate || "",
     is_public: false,
   });
   const [file, setFile] = useState(null);
+  const fileInputRef = useRef(null);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
@@ -68,10 +74,11 @@ export function DonationsSection({ donations, currentUserId, onRefresh }) {
         amount: "",
         purpose_si: "",
         purpose_en: "",
-        received_date: new Date().toISOString().slice(0, 10),
+        received_date: getTodayIso(),
         is_public: false,
       });
       setFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = "";
       setSuccessMsg(t.savedSuccess);
       await onRefresh();
     } catch (err) {
@@ -212,6 +219,7 @@ export function DonationsSection({ donations, currentUserId, onRefresh }) {
             {t.receiptOptional}
           </label>
           <input
+            ref={fileInputRef}
             type="file"
             accept="image/*,.pdf"
             onChange={(e) => setFile(e.target.files?.[0] || null)}

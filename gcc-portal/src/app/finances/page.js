@@ -18,9 +18,9 @@ export default function FinancesPage() {
   const { lang, t, localizedField } = useLanguage();
   const supabase = createClient();
 
-  const currentYear = new Date().getFullYear();
   const [activeTab, setActiveTab] = useState("myPayments");
-  const [selectedYear, setSelectedYear] = useState(currentYear);
+  const [selectedYear, setSelectedYear] = useState(null);
+  const [yearOptions, setYearOptions] = useState([]);
   const [selectedMonth, setSelectedMonth] = useState("all");
   const [ledgerFilter, setLedgerFilter] = useState("all");
 
@@ -32,19 +32,18 @@ export default function FinancesPage() {
   const [loading, setLoading] = useState(true);
   const [proofUrl, setProofUrl] = useState(null);
 
-  const yearOptions = useMemo(
-    () => [currentYear + 1, currentYear, currentYear - 1, currentYear - 2],
-    [currentYear]
-  );
-
   useEffect(() => {
     let active = true;
     async function loadFinances() {
-      setLoading(true);
       const {
         data: { user },
       } = await supabase.auth.getUser();
       if (!user || !active) return;
+
+      const nowYear = new Date().getFullYear();
+      const targetYear = selectedYear ?? nowYear;
+      if (selectedYear === null) setSelectedYear(targetYear);
+      setYearOptions([nowYear + 1, nowYear, nowYear - 1, nowYear - 2]);
 
       const { data: memberRow } = await supabase
         .from("club_members")
@@ -55,8 +54,8 @@ export default function FinancesPage() {
       if (!active) return;
       setLinkedMember(memberRow || null);
 
-      const yearStart = `${selectedYear}-01-01`;
-      const yearEnd = `${selectedYear}-12-31`;
+      const yearStart = `${targetYear}-01-01`;
+      const yearEnd = `${targetYear}-12-31`;
 
       const [myPayRes, feesRes, donationsRes, expensesRes] = await Promise.all([
         memberRow
@@ -64,12 +63,12 @@ export default function FinancesPage() {
               .from("membership_payments")
               .select("*")
               .eq("club_member_id", memberRow.id)
-              .eq("year", selectedYear)
+              .eq("year", targetYear)
           : Promise.resolve({ data: [] }),
         supabase
           .from("membership_payments")
           .select("*, club_members(display_name_si, display_name_en)")
-          .eq("year", selectedYear)
+          .eq("year", targetYear)
           .eq("status", "paid")
           .order("payment_date", { ascending: false }),
         supabase
@@ -219,8 +218,11 @@ export default function FinancesPage() {
 
           <select
             aria-label={t.year}
-            value={selectedYear}
-            onChange={(e) => setSelectedYear(Number(e.target.value))}
+            value={selectedYear ?? ""}
+            onChange={(e) => {
+              setLoading(true);
+              setSelectedYear(Number(e.target.value));
+            }}
             className="min-h-[44px] rounded-xl border border-gcc-border bg-white px-3.5 text-sm font-medium text-gcc-text outline-none focus:border-gcc-green"
           >
             {yearOptions.map((y) => (

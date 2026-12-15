@@ -75,13 +75,26 @@ export async function resolveStorageUrl(supabase, path, bucket = "receipts-and-a
   return pub?.publicUrl || null;
 }
 
+export function getTodayIso() {
+  return new Date().toISOString().slice(0, 10);
+}
+
 export async function uploadToStorage(supabase, file, folder, bucket = "receipts-and-attachments") {
-  const ext = file.name.split(".").pop() || "bin";
+  const rawExt = file.name.includes(".") ? file.name.split(".").pop() : "bin";
+  const ext = rawExt.toLowerCase().replace(/[^a-z0-9]/g, "") || "bin";
   const safeName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
   const path = `${folder}/${safeName}`;
   const { error } = await supabase.storage.from(bucket).upload(path, file, {
+    contentType: file.type || undefined,
     upsert: false,
   });
-  if (error) throw error;
+  if (error) {
+    if (/row[- ]level security/i.test(error.message || "")) {
+      throw new Error(
+        `Storage RLS blocked upload to "${bucket}". Run supabase/storage_policies.sql in your Supabase SQL Editor to grant upload permissions.`
+      );
+    }
+    throw error;
+  }
   return path;
 }

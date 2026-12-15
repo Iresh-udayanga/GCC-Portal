@@ -1,19 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useLanguage } from "../../context/LanguageContext";
 import { createClient } from "../../lib/supabase/client";
 import {
   EXPENSE_CATEGORIES,
   formatLKR,
   getCategoryLabel,
+  getTodayIso,
   resolveStorageUrl,
   uploadToStorage,
 } from "../../lib/format";
 import { ProofModal } from "../ProofModal";
 import { Receipt } from "lucide-react";
 
-export function ExpensesSection({ expenses, currentUserId, onRefresh }) {
+export function ExpensesSection({ expenses, currentUserId, defaultDate, onRefresh }) {
   const { lang, t, localizedField } = useLanguage();
   const supabase = createClient();
 
@@ -22,10 +23,11 @@ export function ExpensesSection({ expenses, currentUserId, onRefresh }) {
     title_en: "",
     amount: "",
     category: "ground_fee",
-    expense_date: new Date().toISOString().slice(0, 10),
+    expense_date: defaultDate || "",
     notes: "",
   });
   const [file, setFile] = useState(null);
+  const fileInputRef = useRef(null);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
@@ -67,10 +69,11 @@ export function ExpensesSection({ expenses, currentUserId, onRefresh }) {
         title_en: "",
         amount: "",
         category: "ground_fee",
-        expense_date: new Date().toISOString().slice(0, 10),
+        expense_date: getTodayIso(),
         notes: "",
       });
       setFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = "";
       setSuccessMsg(t.savedSuccess);
       await onRefresh();
     } catch (err) {
@@ -196,6 +199,7 @@ export function ExpensesSection({ expenses, currentUserId, onRefresh }) {
             {t.receiptOptional}
           </label>
           <input
+            ref={fileInputRef}
             type="file"
             accept="image/*,.pdf"
             onChange={(e) => setFile(e.target.files?.[0] || null)}

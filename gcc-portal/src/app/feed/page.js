@@ -1,17 +1,26 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AppShell } from "../../components/AppShell";
 import { FinancialPulseCard } from "../../components/FinancialPulseCard";
 import { ProofModal } from "../../components/ProofModal";
 import { useLanguage } from "../../context/LanguageContext";
 import { createClient } from "../../lib/supabase/client";
-import { formatLKR, getCategoryLabel, resolveStorageUrl } from "../../lib/format";
-import { FileText, Receipt } from "lucide-react";
+import {
+  formatLKR,
+  getCategoryLabel,
+  getMonthName,
+  resolveStorageUrl,
+} from "../../lib/format";
+import { CheckCircle2, Clock, FileText, Newspaper, Receipt, Users } from "lucide-react";
 
 export default function FeedPage() {
   const { lang, t, localizedField } = useLanguage();
+  const [activeTab, setActiveTab] = useState("feed");
   const [items, setItems] = useState([]);
+  const [members, setMembers] = useState([]);
+  const [monthPayments, setMonthPayments] = useState([]);
+  const [period, setPeriod] = useState(null);
   const [loading, setLoading] = useState(true);
   const [proofUrl, setProofUrl] = useState(null);
   const supabase = createClient();
@@ -19,25 +28,44 @@ export default function FeedPage() {
   useEffect(() => {
     let active = true;
     async function loadFeed() {
-      const [postsRes, expensesRes, donationsRes] = await Promise.all([
-        supabase
-          .from("feed_posts")
-          .select("*")
-          .order("published_at", { ascending: false })
-          .limit(20),
-        supabase
-          .from("expenses")
-          .select("*")
-          .order("created_at", { ascending: false })
-          .limit(15),
-        supabase
-          .from("donations_sponsorships")
-          .select("*")
-          .order("created_at", { ascending: false })
-          .limit(15),
-      ]);
+      const now = new Date();
+      const year = now.getFullYear();
+      const month = now.getMonth() + 1;
+
+      const [postsRes, expensesRes, donationsRes, membersRes, paymentsRes] =
+        await Promise.all([
+          supabase
+            .from("feed_posts")
+            .select("*")
+            .order("published_at", { ascending: false })
+            .limit(20),
+          supabase
+            .from("expenses")
+            .select("*")
+            .order("created_at", { ascending: false })
+            .limit(15),
+          supabase
+            .from("donations_sponsorships")
+            .select("*")
+            .order("created_at", { ascending: false })
+            .limit(15),
+          supabase
+            .from("club_members")
+            .select("id, display_name_si, display_name_en, profile_id")
+            .eq("is_active", true)
+            .order("display_name_si", { ascending: true }),
+          supabase
+            .from("membership_payments")
+            .select("club_member_id, amount, status")
+            .eq("year", year)
+            .eq("month", month)
+            .eq("status", "paid"),
+        ]);
 
       if (!active) return;
+      setPeriod({ year, month });
+      setMembers(membersRes.data || []);
+      setMonthPayments(paymentsRes.data || []);
 
       const postsWithUrls = await Promise.all(
         (postsRes.data || []).map(async (p) => ({
@@ -53,6 +81,8 @@ export default function FeedPage() {
           attachmentPath: p.attachment_url,
         }))
       );
+
+      if (!active) return;
 
       const merged = [
         ...postsWithUrls,
@@ -87,6 +117,19 @@ export default function FeedPage() {
     };
   }, [lang, t]);
 
+  const paidByMemberId = useMemo(() => {
+    const map = {};
+    for (const p of monthPayments) {
+      map[p.club_member_id] = p;
+    }
+    return map;
+  }, [monthPayments]);
+
+  const paidCount = useMemo(
+    () => members.filter((m) => Boolean(paidByMemberId[m.id])).length,
+    [members, paidByMemberId]
+  );
+
   const openProof = async (path, bucket = "receipts-and-attachments") => {
     const url = await resolveStorageUrl(supabase, path, bucket);
     if (url) setProofUrl(url);
@@ -97,10 +140,111 @@ export default function FeedPage() {
       <div className="space-y-5">
         <FinancialPulseCard />
 
+        {/* Highlight Tab Switcher: Feed | Monthly Member Fees */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="inline-flex w-full rounded-xl border border-gcc-border bg-white p-1 sm:w-auto">
+            <button
+              onClick={() => setActiveTab("feed")}
+              className={`inline-flex min-h-[40px] flex-1 items-center justify-center gap-2 rounded-lg px-4 text-xs font-semibold transition sm:flex-initial ${
+                activeTab === "feed"
+                  ? "bg-gcc-green text-white"
+                  : "text-gcc-muted hover:text-gcc-text"
+              }`}
+            >
+              <Newspaper className="h-4 w-4" />
+              {t.feedTab}
+            </button>
+            <button
+              onClick={() => setActiveTab("members")}
+              className={`inline-flex min-h-[40px] flex-1 items-center justify-center gap-2 rounded-lg px-4 text-xs font-semibold transition sm:flex-initial ${
+                activeTab === "members"
+                  ? "bg-gcc-green text-white"
+                  : "text-gcc-muted hover:text-gcc-text"
+              }`}
+            >
+              <Users className="h-4 w-4" />
+              <span>{t.monthlyFeesStatus}</span>
+              {members.length > 0 && (
+                <span
+                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
+                    activeTab === "members"
+                      ? "bg-white text-gcc-green"
+                      : "bg-gcc-green/10 text-gcc-green"
+                  }`}
+                >
+                  {paidCount}/{members.length}
+                </span>
+              )}
+            </button>
+          </div>
+        </div>
+
         {loading ? (
           <div className="rounded-xl border border-gcc-border bg-white p-6 text-center text-sm text-gcc-muted">
             ...
           </div>
+        ) : activeTab === "members" ? (
+          <section className="rounded-xl border border-gcc-border bg-white p-4">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-bold text-gcc-text">
+                  {t.monthlyFeesStatus}
+                </h2>
+                {period && (
+                  <p className="text-xs text-gcc-muted">
+                    {getMonthName(period.month, lang)} {period.year}
+                  </p>
+                )}
+              </div>
+              <span className="rounded-lg bg-gcc-green/10 px-2.5 py-1 text-xs font-semibold text-gcc-green tabular-nums">
+                {t.paid}: {paidCount} / {members.length}
+              </span>
+            </div>
+
+            {members.length === 0 ? (
+              <p className="py-4 text-center text-xs text-gcc-muted">
+                {t.noMembersFound}
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {members.map((m) => {
+                  const payment = paidByMemberId[m.id];
+                  const isPaid = Boolean(payment);
+                  return (
+                    <div
+                      key={m.id}
+                      className={`flex items-center justify-between gap-3 rounded-xl border p-3 ${
+                        isPaid
+                          ? "border-gcc-green/30 bg-gcc-green/5"
+                          : "border-gcc-border bg-gcc-bg"
+                      }`}
+                    >
+                      <span className="min-w-0 truncate text-sm font-semibold text-gcc-text">
+                        {localizedField(m.display_name_si, m.display_name_en)}
+                      </span>
+
+                      {isPaid ? (
+                        <div className="flex shrink-0 items-center gap-2">
+                          <span className="text-xs font-bold text-gcc-green tabular-nums">
+                            {formatLKR(payment.amount)}
+                          </span>
+                          <span className="inline-flex items-center gap-1 rounded-md bg-gcc-green px-2 py-0.5 text-[11px] font-semibold text-white">
+                            <CheckCircle2 className="h-3 w-3" />
+                            {t.paid}
+                          </span>
+                        </div>
+                      ) : (
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-gcc-border bg-white px-2 py-0.5 text-[11px] font-medium text-gcc-muted">
+                          <Clock className="h-3 w-3" />
+                          {t.pending}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
         ) : items.length === 0 ? (
           <div className="rounded-xl border border-gcc-border bg-white p-6 text-center text-sm text-gcc-muted">
             {t.noFeedItems}

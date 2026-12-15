@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AppShell } from "../../components/AppShell";
 import { useLanguage } from "../../context/LanguageContext";
 import { createClient } from "../../lib/supabase/client";
+import { getTodayIso } from "../../lib/format";
 import { ApprovalsSection } from "../../components/admin/ApprovalsSection";
 import { FeesRosterSection } from "../../components/admin/FeesRosterSection";
 import { ExpensesSection } from "../../components/admin/ExpensesSection";
@@ -25,10 +26,11 @@ export default function AdminPage() {
   const router = useRouter();
   const supabase = createClient();
 
-  const now = new Date();
   const [activeTab, setActiveTab] = useState("approvals");
-  const [selectedYear, setSelectedYear] = useState(now.getFullYear());
-  const [selectedMonth, setSelectedMonth] = useState(now.getMonth() + 1);
+  const [selectedYear, setSelectedYear] = useState(null);
+  const [selectedMonth, setSelectedMonth] = useState(null);
+  const [todayIso, setTodayIso] = useState("");
+  const [reloadTick, setReloadTick] = useState(0);
 
   const [currentUserId, setCurrentUserId] = useState(null);
   const [currentUserRole, setCurrentUserRole] = useState(null);
@@ -43,69 +45,85 @@ export default function AdminPage() {
   const [forms, setForms] = useState([]);
   const [formResponses, setFormResponses] = useState([]);
 
-  const loadAdminData = useCallback(async () => {
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) {
-      router.push("/");
-      return;
-    }
-    setCurrentUserId(user.id);
-
-    const { data: myProfile } = await supabase
-      .from("profiles")
-      .select("role")
-      .eq("id", user.id)
-      .single();
-
-    if (
-      !myProfile ||
-      (myProfile.role !== "admin" && myProfile.role !== "super_admin")
-    ) {
-      router.push("/feed");
-      return;
-    }
-    setCurrentUserRole(myProfile.role);
-
-    const [
-      profilesRes,
-      membersRes,
-      paymentsRes,
-      expensesRes,
-      donationsRes,
-      postsRes,
-      formsRes,
-      responsesRes,
-    ] = await Promise.all([
-      supabase.from("profiles").select("*").order("created_at", { ascending: false }),
-      supabase.from("club_members").select("*").order("display_name_si", { ascending: true }),
-      supabase.from("membership_payments").select("*").eq("year", selectedYear),
-      supabase.from("expenses").select("*").order("expense_date", { ascending: false }).limit(25),
-      supabase
-        .from("donations_sponsorships")
-        .select("*")
-        .order("received_date", { ascending: false })
-        .limit(25),
-      supabase.from("feed_posts").select("*").order("published_at", { ascending: false }).limit(25),
-      supabase.from("custom_forms").select("*").order("created_at", { ascending: false }),
-      supabase.from("form_responses").select("*"),
-    ]);
-
-    setProfiles(profilesRes.data || []);
-    setMembers(membersRes.data || []);
-    setPayments(paymentsRes.data || []);
-    setExpenses(expensesRes.data || []);
-    setDonations(donationsRes.data || []);
-    setPosts(postsRes.data || []);
-    setForms(formsRes.data || []);
-    setFormResponses(responsesRes.data || []);
-    setLoading(false);
-  }, [selectedYear]);
-
   useEffect(() => {
+    let active = true;
+    async function loadAdminData() {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!active) return;
+      if (!user) {
+        router.push("/");
+        return;
+      }
+      setCurrentUserId(user.id);
+
+      const { data: myProfile } = await supabase
+        .from("profiles")
+        .select("role")
+        .eq("id", user.id)
+        .single();
+
+      if (!active) return;
+      if (
+        !myProfile ||
+        (myProfile.role !== "admin" && myProfile.role !== "super_admin")
+      ) {
+        router.push("/feed");
+        return;
+      }
+      setCurrentUserRole(myProfile.role);
+
+      const now = new Date();
+      const targetYear = selectedYear ?? now.getFullYear();
+      const targetMonth = selectedMonth ?? now.getMonth() + 1;
+      setTodayIso(getTodayIso());
+      if (selectedYear === null) setSelectedYear(targetYear);
+      if (selectedMonth === null) setSelectedMonth(targetMonth);
+
+      const [
+        profilesRes,
+        membersRes,
+        paymentsRes,
+        expensesRes,
+        donationsRes,
+        postsRes,
+        formsRes,
+        responsesRes,
+      ] = await Promise.all([
+        supabase.from("profiles").select("*").order("created_at", { ascending: false }),
+        supabase.from("club_members").select("*").order("display_name_si", { ascending: true }),
+        supabase.from("membership_payments").select("*").eq("year", targetYear),
+        supabase.from("expenses").select("*").order("expense_date", { ascending: false }).limit(25),
+        supabase
+          .from("donations_sponsorships")
+          .select("*")
+          .order("received_date", { ascending: false })
+          .limit(25),
+        supabase.from("feed_posts").select("*").order("published_at", { ascending: false }).limit(25),
+        supabase.from("custom_forms").select("*").order("created_at", { ascending: false }),
+        supabase.from("form_responses").select("*"),
+      ]);
+
+      if (!active) return;
+      setProfiles(profilesRes.data || []);
+      setMembers(membersRes.data || []);
+      setPayments(paymentsRes.data || []);
+      setExpenses(expensesRes.data || []);
+      setDonations(donationsRes.data || []);
+      setPosts(postsRes.data || []);
+      setForms(formsRes.data || []);
+      setFormResponses(responsesRes.data || []);
+      setLoading(false);
+    }
+
     loadAdminData();
-  }, [loadAdminData]);
+    return () => {
+      active = false;
+    };
+  }, [selectedYear, reloadTick]);
+
+  const handleRefresh = () => setReloadTick((prev) => prev + 1);
 
   const pendingProfiles = useMemo(
     () => profiles.filter((p) => p.role === "pending"),
@@ -202,7 +220,7 @@ export default function AdminPage() {
             approvedProfiles={approvedProfiles}
             currentUserId={currentUserId}
             currentUserRole={currentUserRole}
-            onRefresh={loadAdminData}
+            onRefresh={handleRefresh}
           />
         ) : activeTab === "fees" ? (
           <FeesRosterSection
@@ -213,25 +231,27 @@ export default function AdminPage() {
             onYearChange={setSelectedYear}
             onMonthChange={setSelectedMonth}
             currentUserId={currentUserId}
-            onRefresh={loadAdminData}
+            onRefresh={handleRefresh}
           />
         ) : activeTab === "expenses" ? (
           <ExpensesSection
             expenses={expenses}
             currentUserId={currentUserId}
-            onRefresh={loadAdminData}
+            defaultDate={todayIso}
+            onRefresh={handleRefresh}
           />
         ) : activeTab === "donations" ? (
           <DonationsSection
             donations={donations}
             currentUserId={currentUserId}
-            onRefresh={loadAdminData}
+            defaultDate={todayIso}
+            onRefresh={handleRefresh}
           />
         ) : activeTab === "posts" ? (
           <PostsSection
             posts={posts}
             currentUserId={currentUserId}
-            onRefresh={loadAdminData}
+            onRefresh={handleRefresh}
           />
         ) : (
           <FormBuilderSection
@@ -239,7 +259,7 @@ export default function AdminPage() {
             responsesByForm={responsesByForm}
             profilesById={profilesById}
             currentUserId={currentUserId}
-            onRefresh={loadAdminData}
+            onRefresh={handleRefresh}
           />
         )}
       </div>
