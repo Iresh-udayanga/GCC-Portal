@@ -1,0 +1,21 @@
+name: Mirror to Second Account
+
+on:
+  push:
+    branches:
+      - main # Change to 'master' if your default branch is master
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Push to second GitHub account
+        env:
+          PAT: ${{ secrets.SECOND_ACCOUNT_TOKEN }}
+        run: |
+          git push --force https://${PAT}@github.com/Iresh-udayanga/GCC-Portal.git HEAD:main
