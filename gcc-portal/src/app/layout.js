@@ -16,6 +16,7 @@ const inter = Inter({
 export const metadata = {
   title: "Gonagala Cricket Club — GCC Members Portal",
   description: "ගොනගල ක්‍රිකට් සමාජය — සාමාජික ද්වාරය",
+  manifest: "/manifest.json",
 };
 
 export const viewport = {

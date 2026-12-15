@@ -135,6 +135,13 @@ export default function PublicLandingPage() {
                 <p className="mt-1.5 whitespace-pre-line text-sm text-gcc-muted">
                   {localizedField(post.content_si, post.content_en)}
                 </p>
+                {post.image_url && (
+                  <img
+                    src={post.image_url}
+                    alt={localizedField(post.title_si, post.title_en)}
+                    className="mt-3 max-h-80 w-full rounded-xl border border-gcc-border object-cover"
+                  />
+                )}
                 {post.attachment_url && (
                   <a
                     href={post.attachment_url}
