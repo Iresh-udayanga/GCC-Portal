@@ -3,7 +3,7 @@ name: Mirror to Second Account
 on:
   push:
     branches:
-      - main # Change to 'master' if your default branch is master
+      - main
 
 jobs:
   mirror:
@@ -13,9 +13,14 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Push to second GitHub account
         env:
           PAT: ${{ secrets.SECOND_ACCOUNT_TOKEN }}
         run: |
-          git push --force https://${PAT}@github.com/Iresh-udayanga/GCC-Portal.git HEAD:main
+          if [ -z "$PAT" ]; then
+            echo "Error: SECOND_ACCOUNT_TOKEN secret is empty or missing."
+            exit 1
+          fi
+          git push --force https://x-access-token:${PAT}@github.com/Iresh-udayanga/GCC-Portal.git HEAD:main
