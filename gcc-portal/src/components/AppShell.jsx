@@ -48,7 +48,7 @@ export function AppShell({ children }) {
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-gcc-bg text-sm text-gcc-muted">
-        Loading...
+        Loading....
       </div>
     );
   }
