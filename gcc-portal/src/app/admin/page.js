@@ -231,6 +231,7 @@ export default function AdminPage() {
             onYearChange={setSelectedYear}
             onMonthChange={setSelectedMonth}
             currentUserId={currentUserId}
+            currentUserRole={currentUserRole}
             onRefresh={handleRefresh}
           />
         ) : activeTab === "expenses" ? (
@@ -251,6 +252,7 @@ export default function AdminPage() {
           <PostsSection
             posts={posts}
             currentUserId={currentUserId}
+            currentUserRole={currentUserRole}
             onRefresh={handleRefresh}
           />
         ) : (

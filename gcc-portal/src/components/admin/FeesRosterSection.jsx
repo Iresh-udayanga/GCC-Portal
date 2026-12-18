@@ -4,7 +4,8 @@ import { useMemo, useState } from "react";
 import { useLanguage } from "../../context/LanguageContext";
 import { createClient } from "../../lib/supabase/client";
 import { formatLKR, getMonthName, getTodayIso } from "../../lib/format";
-import { Check, Plus, Search, X } from "lucide-react";
+import { MonthlyFeesExportButton } from "./MonthlyFeesExportButton";
+import { Check, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 
 const SHORT_MONTHS_EN = [
   "Jan", "Feb", "Mar", "Apr", "May", "Jun",
@@ -24,16 +25,25 @@ export function FeesRosterSection({
   onYearChange,
   onMonthChange,
   currentUserId,
+  currentUserRole,
   onRefresh,
 }) {
   const { lang, t, localizedField } = useLanguage();
   const supabase = createClient();
+  const isSuperAdmin = currentUserRole === "super_admin";
 
   const currentYear = selectedYear;
   const [defaultFee, setDefaultFee] = useState("300");
   const [search, setSearch] = useState("");
   const [showAddModal, setShowAddModal] = useState(false);
   const [newMember, setNewMember] = useState({
+    display_name_si: "",
+    display_name_en: "",
+    phone_number: "",
+  });
+
+  const [editTarget, setEditTarget] = useState(null);
+  const [editForm, setEditForm] = useState({
     display_name_si: "",
     display_name_en: "",
     phone_number: "",
@@ -49,6 +59,7 @@ export function FeesRosterSection({
   });
 
   const [saving, setSaving] = useState(false);
+  const [busyId, setBusyId] = useState(null);
   const [errorMsg, setErrorMsg] = useState("");
 
   // Map: memberId -> { [month]: paymentRow }
@@ -97,6 +108,66 @@ export function FeesRosterSection({
       await onRefresh();
     }
     setSaving(false);
+  };
+
+  const openEditMember = (member) => {
+    setErrorMsg("");
+    setEditTarget(member);
+    setEditForm({
+      display_name_si: member.display_name_si || "",
+      display_name_en: member.display_name_en || "",
+      phone_number: member.phone_number || "",
+    });
+  };
+
+  const handleSaveEditMember = async (e) => {
+    e.preventDefault();
+    if (!isSuperAdmin || !editTarget || !editForm.display_name_si.trim()) return;
+    setSaving(true);
+    setErrorMsg("");
+
+    const { error } = await supabase
+      .from("club_members")
+      .update({
+        display_name_si: editForm.display_name_si.trim(),
+        display_name_en: editForm.display_name_en.trim() || null,
+        phone_number: editForm.phone_number.trim() || null,
+      })
+      .eq("id", editTarget.id);
+
+    if (error) {
+      setErrorMsg(error.message);
+    } else {
+      setEditTarget(null);
+      await onRefresh();
+    }
+    setSaving(false);
+  };
+
+  const handleDeleteMember = async (member) => {
+    if (!isSuperAdmin) return;
+    const name = localizedField(member.display_name_si, member.display_name_en);
+    const confirmed = window.confirm(
+      lang === "en"
+        ? `Remove member "${name}" from the club roster?`
+        : `"${name}" සාමාජිකයා නාමාවලියෙන් ඉවත් කරන්නද?`
+    );
+    if (!confirmed) return;
+
+    setBusyId(member.id);
+    setErrorMsg("");
+
+    const { error } = await supabase
+      .from("club_members")
+      .delete()
+      .eq("id", member.id);
+
+    if (error) {
+      setErrorMsg(error.message);
+    } else {
+      await onRefresh();
+    }
+    setBusyId(null);
   };
 
   const openPayModal = (member, initialMonth = selectedMonth) => {
@@ -159,7 +230,7 @@ export function FeesRosterSection({
         </div>
       )}
 
-      {/* Top Controls: Year, Highlight Month, Editable Monthly Fee, Add Member */}
+      {/* Top Controls: Year, Highlight Month, Editable Monthly Fee, Export & Add Member */}
       <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-gcc-border bg-white p-3">
         <div className="flex flex-wrap items-center gap-2">
           <select
@@ -201,13 +272,25 @@ export function FeesRosterSection({
           </div>
         </div>
 
-        <button
-          onClick={() => setShowAddModal(true)}
-          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-gcc-green px-3.5 text-xs font-semibold text-white hover:opacity-95"
-        >
-          <Plus className="h-4 w-4" />
-          {t.addUnregisteredMember.replace(/^\+\s*/, "")}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <MonthlyFeesExportButton
+            members={members}
+            paymentsByMember={paymentsByMember}
+            selectedYear={selectedYear}
+            selectedMonth={selectedMonth}
+            lang={lang}
+            t={t}
+            localizedField={localizedField}
+          />
+
+          <button
+            onClick={() => setShowAddModal(true)}
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-gcc-green px-3.5 text-xs font-semibold text-white hover:opacity-95"
+          >
+            <Plus className="h-4 w-4" />
+            {t.addUnregisteredMember.replace(/^\+\s*/, "")}
+          </button>
+        </div>
       </div>
 
       <div className="relative">
@@ -258,12 +341,36 @@ export function FeesRosterSection({
                   )}
                 </div>
 
-                <button
-                  onClick={() => openPayModal(m, selectedMonth)}
-                  className="min-h-[40px] shrink-0 rounded-xl bg-gcc-green px-3.5 text-xs font-semibold text-white hover:opacity-95"
-                >
-                  {t.markPaid}
-                </button>
+                <div className="flex shrink-0 items-center gap-2">
+                  {isSuperAdmin && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => openEditMember(m)}
+                        className="inline-flex min-h-[40px] items-center justify-center rounded-xl border border-gcc-border px-2.5 text-gcc-text hover:bg-gray-50"
+                        title={lang === "en" ? "Edit member" : "සංස්කරණය කරන්න"}
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId === m.id}
+                        onClick={() => handleDeleteMember(m)}
+                        className="inline-flex min-h-[40px] items-center justify-center rounded-xl border border-gcc-maroon/30 bg-gcc-maroon/5 px-2.5 text-gcc-maroon hover:bg-gcc-maroon/10 disabled:opacity-50"
+                        title={lang === "en" ? "Remove member" : "ඉවත් කරන්න"}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </>
+                  )}
+
+                  <button
+                    onClick={() => openPayModal(m, selectedMonth)}
+                    className="min-h-[40px] shrink-0 rounded-xl bg-gcc-green px-3.5 text-xs font-semibold text-white hover:opacity-95"
+                  >
+                    {t.markPaid}
+                  </button>
+                </div>
               </div>
 
               {/* 12-month Paid vs Unpaid strip */}
@@ -359,6 +466,84 @@ export function FeesRosterSection({
                   value={newMember.phone_number}
                   onChange={(e) =>
                     setNewMember((p) => ({ ...p, phone_number: e.target.value }))
+                  }
+                  className="min-h-[44px] w-full rounded-xl border border-gcc-border px-3.5 text-sm outline-none focus:border-gcc-green"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={saving}
+                className="min-h-[44px] w-full rounded-xl bg-gcc-green text-sm font-semibold text-white hover:opacity-95 disabled:opacity-50"
+              >
+                {saving ? "..." : t.save}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Member Modal (Super Admin) */}
+      {editTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => setEditTarget(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-xl border border-gcc-border bg-white p-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-4 flex items-center justify-between">
+              <h3 className="text-base font-bold text-gcc-text">
+                {lang === "en" ? "Edit Member" : "සාමාජික තොරතුරු සංස්කරණය"}
+              </h3>
+              <button
+                onClick={() => setEditTarget(null)}
+                className="flex h-9 w-9 items-center justify-center rounded-lg border border-gcc-border"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEditMember} className="space-y-3">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-gcc-text">
+                  {t.fullNameSi} *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editForm.display_name_si}
+                  onChange={(e) =>
+                    setEditForm((p) => ({ ...p, display_name_si: e.target.value }))
+                  }
+                  className="min-h-[44px] w-full rounded-xl border border-gcc-border px-3.5 text-sm outline-none focus:border-gcc-green"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-gcc-text">
+                  {t.fullNameEn}
+                </label>
+                <input
+                  type="text"
+                  value={editForm.display_name_en}
+                  onChange={(e) =>
+                    setEditForm((p) => ({ ...p, display_name_en: e.target.value }))
+                  }
+                  className="min-h-[44px] w-full rounded-xl border border-gcc-border px-3.5 text-sm outline-none focus:border-gcc-green"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-gcc-text">
+                  {t.phoneNumber}
+                </label>
+                <input
+                  type="tel"
+                  value={editForm.phone_number}
+                  onChange={(e) =>
+                    setEditForm((p) => ({ ...p, phone_number: e.target.value }))
                   }
                   className="min-h-[44px] w-full rounded-xl border border-gcc-border px-3.5 text-sm outline-none focus:border-gcc-green"
                 />
