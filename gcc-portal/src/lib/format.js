@@ -64,6 +64,32 @@ export function isPdfUrl(url) {
   return clean.endsWith(".pdf");
 }
 
+export function parseFileList(raw) {
+  if (!raw) return [];
+  if (Array.isArray(raw)) return raw.filter(Boolean);
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (!trimmed) return [];
+    if (trimmed.startsWith("[")) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (Array.isArray(parsed)) return parsed.filter(Boolean);
+      } catch {
+        return [trimmed];
+      }
+    }
+    return [trimmed];
+  }
+  return [];
+}
+
+export function serializeFileList(list) {
+  const clean = (list || []).filter(Boolean);
+  if (clean.length === 0) return null;
+  if (clean.length === 1) return clean[0];
+  return JSON.stringify(clean);
+}
+
 export async function resolveStorageUrl(supabase, path, bucket = "receipts-and-attachments") {
   if (!path) return null;
   if (path.startsWith("http://") || path.startsWith("https://")) {
@@ -73,6 +99,15 @@ export async function resolveStorageUrl(supabase, path, bucket = "receipts-and-a
   if (data?.signedUrl) return data.signedUrl;
   const { data: pub } = supabase.storage.from(bucket).getPublicUrl(path);
   return pub?.publicUrl || null;
+}
+
+export async function resolveStorageUrls(supabase, raw, bucket = "receipts-and-attachments") {
+  const paths = parseFileList(raw);
+  if (paths.length === 0) return [];
+  const urls = await Promise.all(
+    paths.map((p) => resolveStorageUrl(supabase, p, bucket))
+  );
+  return urls.filter(Boolean);
 }
 
 export function getTodayIso() {

@@ -10,7 +10,7 @@ import {
   formatLKR,
   getCategoryLabel,
   getMonthName,
-  resolveStorageUrl,
+  resolveStorageUrls,
 } from "../../lib/format";
 import { CheckCircle2, Clock, Info, Receipt } from "lucide-react";
 
@@ -30,7 +30,7 @@ export default function FinancesPage() {
   const [ledgerDonations, setLedgerDonations] = useState([]);
   const [ledgerExpenses, setLedgerExpenses] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [proofUrl, setProofUrl] = useState(null);
+  const [proofUrls, setProofUrls] = useState([]);
 
   useEffect(() => {
     let active = true;
@@ -182,8 +182,12 @@ export default function FinancesPage() {
   ]);
 
   const openProof = async (path) => {
-    const url = await resolveStorageUrl(supabase, path, "receipts-and-attachments");
-    if (url) setProofUrl(url);
+    const urls = await resolveStorageUrls(
+      supabase,
+      path,
+      "receipts-and-attachments"
+    );
+    if (urls.length > 0) setProofUrls(urls);
   };
 
   return (
@@ -431,7 +435,7 @@ export default function FinancesPage() {
         )}
       </div>
 
-      <ProofModal url={proofUrl} onClose={() => setProofUrl(null)} />
+      <ProofModal urls={proofUrls} onClose={() => setProofUrls([])} />
     </AppShell>
   );
 }

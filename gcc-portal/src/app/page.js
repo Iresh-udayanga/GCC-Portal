@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "../lib/supabase/client";
 import { useLanguage } from "../context/LanguageContext";
-import { FileText, LogIn } from "lucide-react";
+import { parseFileList } from "../lib/format";
+import { FileText } from "lucide-react";
 
 export default function PublicLandingPage() {
   const { lang, setLang, t, localizedField } = useLanguage();
@@ -138,40 +139,54 @@ export default function PublicLandingPage() {
             <h2 className="text-sm font-semibold uppercase tracking-wider text-gcc-muted">
               {t.publicAnnouncements}
             </h2>
-            {posts.map((post) => (
-              <article
-                key={post.id}
-                className="rounded-xl border border-gcc-border bg-white p-4 md:p-5"
-              >
-                <span className="inline-block rounded-md bg-gcc-green/10 px-2 py-0.5 text-[11px] font-medium text-gcc-green">
-                  {post.post_type.replace("_", " ").toUpperCase()}
-                </span>
-                <h3 className="mt-2 text-base font-bold text-gcc-text">
-                  {localizedField(post.title_si, post.title_en)}
-                </h3>
-                <p className="mt-1.5 whitespace-pre-line text-sm text-gcc-muted">
-                  {localizedField(post.content_si, post.content_en)}
-                </p>
-                {post.image_url && (
-                  <img
-                    src={post.image_url}
-                    alt={localizedField(post.title_si, post.title_en)}
-                    className="mt-3 max-h-80 w-full rounded-xl border border-gcc-border object-cover"
-                  />
-                )}
-                {post.attachment_url && (
-                  <a
-                    href={post.attachment_url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="mt-3 inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-gcc-border px-3.5 text-xs font-medium text-gcc-green hover:bg-gray-50"
-                  >
-                    <FileText className="h-4 w-4" />
-                    {t.downloadPdf}
-                  </a>
-                )}
-              </article>
-            ))}
+            {posts.map((post) => {
+              const postImages = parseFileList(post.image_url);
+              return (
+                <article
+                  key={post.id}
+                  className="rounded-xl border border-gcc-border bg-white p-4 md:p-5"
+                >
+                  <span className="inline-block rounded-md bg-gcc-green/10 px-2 py-0.5 text-[11px] font-medium text-gcc-green">
+                    {post.post_type.replace("_", " ").toUpperCase()}
+                  </span>
+                  <h3 className="mt-2 text-base font-bold text-gcc-text">
+                    {localizedField(post.title_si, post.title_en)}
+                  </h3>
+                  <p className="mt-1.5 whitespace-pre-line text-sm text-gcc-muted">
+                    {localizedField(post.content_si, post.content_en)}
+                  </p>
+                  {postImages.length > 0 && (
+                    <div
+                      className={`mt-3 grid gap-2 ${
+                        postImages.length === 1 ? "grid-cols-1" : "grid-cols-2"
+                      }`}
+                    >
+                      {postImages.map((src, idx) => (
+                        <img
+                          key={`${post.id}-img-${idx}`}
+                          src={src}
+                          alt={`${localizedField(post.title_si, post.title_en)} ${idx + 1}`}
+                          className={`w-full rounded-xl border border-gcc-border object-cover ${
+                            postImages.length === 1 ? "max-h-80" : "h-44"
+                          }`}
+                        />
+                      ))}
+                    </div>
+                  )}
+                  {post.attachment_url && (
+                    <a
+                      href={post.attachment_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-3 inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-gcc-border px-3.5 text-xs font-medium text-gcc-green hover:bg-gray-50"
+                    >
+                      <FileText className="h-4 w-4" />
+                      {t.downloadPdf}
+                    </a>
+                  )}
+                </article>
+              );
+            })}
           </section>
         )}
 

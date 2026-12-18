@@ -10,7 +10,7 @@ import {
   formatLKR,
   getCategoryLabel,
   getMonthName,
-  resolveStorageUrl,
+  resolveStorageUrls,
 } from "../../lib/format";
 import { CheckCircle2, Clock, FileText, Newspaper, Receipt, Users } from "lucide-react";
 
@@ -22,7 +22,7 @@ export default function FeedPage() {
   const [monthPayments, setMonthPayments] = useState([]);
   const [period, setPeriod] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [proofUrl, setProofUrl] = useState(null);
+  const [proofUrls, setProofUrls] = useState([]);
   const supabase = createClient();
 
   useEffect(() => {
@@ -75,9 +75,9 @@ export default function FeedPage() {
           badge: p.post_type.replace(/_/g, " ").toUpperCase(),
           title: localizedField(p.title_si, p.title_en),
           body: localizedField(p.content_si, p.content_en),
-          imageUrl: p.image_url
-            ? await resolveStorageUrl(supabase, p.image_url, "club-media")
-            : null,
+          imageUrls: p.image_url
+            ? await resolveStorageUrls(supabase, p.image_url, "club-media")
+            : [],
           attachmentPath: p.attachment_url,
         }))
       );
@@ -131,8 +131,8 @@ export default function FeedPage() {
   );
 
   const openProof = async (path, bucket = "receipts-and-attachments") => {
-    const url = await resolveStorageUrl(supabase, path, bucket);
-    if (url) setProofUrl(url);
+    const urls = await resolveStorageUrls(supabase, path, bucket);
+    if (urls.length > 0) setProofUrls(urls);
   };
 
   return (
@@ -289,12 +289,24 @@ export default function FeedPage() {
                   <p className="mt-1 whitespace-pre-line text-sm text-gcc-muted">{item.body}</p>
                 )}
 
-                {item.imageUrl && (
-                  <img
-                    src={item.imageUrl}
-                    alt={item.title}
-                    className="mt-3 max-h-80 w-full rounded-xl border border-gcc-border object-cover"
-                  />
+                {item.imageUrls?.length > 0 && (
+                  <div
+                    className={`mt-3 grid gap-2 ${
+                      item.imageUrls.length === 1 ? "grid-cols-1" : "grid-cols-2"
+                    }`}
+                  >
+                    {item.imageUrls.map((src, idx) => (
+                      <img
+                        key={`${item.id}-img-${idx}`}
+                        src={src}
+                        alt={`${item.title} ${idx + 1}`}
+                        onClick={() => setProofUrls(item.imageUrls)}
+                        className={`w-full cursor-pointer rounded-xl border border-gcc-border object-cover ${
+                          item.imageUrls.length === 1 ? "max-h-80" : "h-44"
+                        }`}
+                      />
+                    ))}
+                  </div>
                 )}
 
                 <div className="mt-3 flex flex-wrap gap-2">
@@ -324,7 +336,7 @@ export default function FeedPage() {
         )}
       </div>
 
-      <ProofModal url={proofUrl} onClose={() => setProofUrl(null)} />
+      <ProofModal urls={proofUrls} onClose={() => setProofUrls([])} />
     </AppShell>
   );
 }

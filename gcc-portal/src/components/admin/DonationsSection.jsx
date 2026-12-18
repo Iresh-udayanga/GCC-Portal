@@ -6,11 +6,12 @@ import { createClient } from "../../lib/supabase/client";
 import {
   formatLKR,
   getTodayIso,
-  resolveStorageUrl,
+  resolveStorageUrls,
+  serializeFileList,
   uploadToStorage,
 } from "../../lib/format";
 import { ProofModal } from "../ProofModal";
-import { Globe, Receipt } from "lucide-react";
+import { Globe, Receipt, X } from "lucide-react";
 
 export function DonationsSection({ donations, currentUserId, defaultDate, onRefresh }) {
   const { t, localizedField } = useLanguage();
@@ -27,12 +28,24 @@ export function DonationsSection({ donations, currentUserId, defaultDate, onRefr
     is_public: false,
     is_item: false,
   });
-  const [file, setFile] = useState(null);
+  const [files, setFiles] = useState([]);
   const fileInputRef = useRef(null);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
-  const [proofUrl, setProofUrl] = useState(null);
+  const [proofUrls, setProofUrls] = useState([]);
+
+  const handleFileSelect = (e) => {
+    const picked = Array.from(e.target.files || []);
+    if (picked.length > 0) {
+      setFiles((prev) => [...prev, ...picked]);
+    }
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
+  const removeFile = (idx) => {
+    setFiles((prev) => prev.filter((_, i) => i !== idx));
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -48,13 +61,13 @@ export function DonationsSection({ donations, currentUserId, defaultDate, onRefr
 
     try {
       let proofPath = null;
-      if (file) {
-        proofPath = await uploadToStorage(
-          supabase,
-          file,
-          "donations",
-          "receipts-and-attachments"
+      if (files.length > 0) {
+        const uploaded = await Promise.all(
+          files.map((f) =>
+            uploadToStorage(supabase, f, "donations", "receipts-and-attachments")
+          )
         );
+        proofPath = serializeFileList(uploaded);
       }
 
       const { error } = await supabase.from("donations_sponsorships").insert({
@@ -83,7 +96,7 @@ export function DonationsSection({ donations, currentUserId, defaultDate, onRefr
         is_public: false,
         is_item: false,
       });
-      setFile(null);
+      setFiles([]);
       if (fileInputRef.current) fileInputRef.current.value = "";
       setSuccessMsg(t.savedSuccess);
       await onRefresh();
@@ -95,8 +108,12 @@ export function DonationsSection({ donations, currentUserId, defaultDate, onRefr
   };
 
   const openProof = async (path) => {
-    const url = await resolveStorageUrl(supabase, path, "receipts-and-attachments");
-    if (url) setProofUrl(url);
+    const urls = await resolveStorageUrls(
+      supabase,
+      path,
+      "receipts-and-attachments"
+    );
+    if (urls.length > 0) setProofUrls(urls);
   };
 
   return (
@@ -242,15 +259,35 @@ export function DonationsSection({ donations, currentUserId, defaultDate, onRefr
 
         <div>
           <label className="mb-1 block text-xs font-medium text-gcc-text">
-            {t.receiptOptional}
+            {t.receiptOptional} ({files.length})
           </label>
           <input
             ref={fileInputRef}
             type="file"
             accept="image/*,.pdf"
-            onChange={(e) => setFile(e.target.files?.[0] || null)}
+            multiple
+            onChange={handleFileSelect}
             className="block w-full rounded-xl border border-gcc-border bg-gcc-bg p-2 text-xs text-gcc-muted file:mr-3 file:rounded-lg file:border-0 file:bg-gcc-green file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white"
           />
+          {files.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {files.map((f, idx) => (
+                <span
+                  key={`${f.name}-${idx}`}
+                  className="inline-flex items-center gap-1 rounded-lg border border-gcc-border bg-gcc-bg px-2 py-1 text-[11px] text-gcc-text"
+                >
+                  <span className="max-w-[120px] truncate">{f.name}</span>
+                  <button
+                    type="button"
+                    onClick={() => removeFile(idx)}
+                    className="text-gcc-maroon hover:opacity-75"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
         </div>
 
         <label className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-xl border border-gcc-border bg-gcc-bg px-3.5">
@@ -329,7 +366,7 @@ export function DonationsSection({ donations, currentUserId, defaultDate, onRefr
         ))}
       </div>
 
-      <ProofModal url={proofUrl} onClose={() => setProofUrl(null)} />
+      <ProofModal urls={proofUrls} onClose={() => setProofUrls([])} />
     </div>
   );
 }

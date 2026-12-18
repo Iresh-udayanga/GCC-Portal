@@ -3,8 +3,8 @@
 import { useRef, useState } from "react";
 import { useLanguage } from "../../context/LanguageContext";
 import { createClient } from "../../lib/supabase/client";
-import { uploadToStorage } from "../../lib/format";
-import { FileText, Globe, Lock } from "lucide-react";
+import { serializeFileList, uploadToStorage } from "../../lib/format";
+import { FileText, Globe, Lock, X } from "lucide-react";
 
 const POST_TYPES = [
   { value: "announcement", si: "නිවේදන (Announcement)", en: "Announcement" },
@@ -26,7 +26,7 @@ export function PostsSection({ posts, currentUserId, onRefresh }) {
     content_en: "",
     is_public: false,
   });
-  const [imageFile, setImageFile] = useState(null);
+  const [imageFiles, setImageFiles] = useState([]);
   const [attachmentFile, setAttachmentFile] = useState(null);
   const imageInputRef = useRef(null);
   const attachmentInputRef = useRef(null);
@@ -40,6 +40,18 @@ export function PostsSection({ posts, currentUserId, onRefresh }) {
     return data?.publicUrl || path;
   };
 
+  const handleImageSelect = (e) => {
+    const picked = Array.from(e.target.files || []);
+    if (picked.length > 0) {
+      setImageFiles((prev) => [...prev, ...picked]);
+    }
+    if (imageInputRef.current) imageInputRef.current.value = "";
+  };
+
+  const removeImageFile = (idx) => {
+    setImageFiles((prev) => prev.filter((_, i) => i !== idx));
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!form.title_si.trim() || !form.content_si.trim()) return;
@@ -51,8 +63,11 @@ export function PostsSection({ posts, currentUserId, onRefresh }) {
       let imageUrl = null;
       let attachmentUrl = null;
 
-      if (imageFile) {
-        imageUrl = await uploadPublicMedia(imageFile, "images");
+      if (imageFiles.length > 0) {
+        const uploadedUrls = await Promise.all(
+          imageFiles.map((f) => uploadPublicMedia(f, "images"))
+        );
+        imageUrl = serializeFileList(uploadedUrls);
       }
       if (attachmentFile) {
         attachmentUrl = await uploadPublicMedia(attachmentFile, "reports");
@@ -80,7 +95,7 @@ export function PostsSection({ posts, currentUserId, onRefresh }) {
         content_en: "",
         is_public: false,
       });
-      setImageFile(null);
+      setImageFiles([]);
       setAttachmentFile(null);
       if (imageInputRef.current) imageInputRef.current.value = "";
       if (attachmentInputRef.current) attachmentInputRef.current.value = "";
@@ -188,15 +203,35 @@ export function PostsSection({ posts, currentUserId, onRefresh }) {
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
             <label className="mb-1 block text-xs font-medium text-gcc-text">
-              {t.imageOptional}
+              {t.imageOptional} ({imageFiles.length})
             </label>
             <input
               ref={imageInputRef}
               type="file"
               accept="image/*"
-              onChange={(e) => setImageFile(e.target.files?.[0] || null)}
+              multiple
+              onChange={handleImageSelect}
               className="block w-full rounded-xl border border-gcc-border bg-gcc-bg p-2 text-xs text-gcc-muted file:mr-3 file:rounded-lg file:border-0 file:bg-gcc-green file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white"
             />
+            {imageFiles.length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {imageFiles.map((f, idx) => (
+                  <span
+                    key={`${f.name}-${idx}`}
+                    className="inline-flex items-center gap-1 rounded-lg border border-gcc-border bg-gcc-bg px-2 py-1 text-[11px] text-gcc-text"
+                  >
+                    <span className="max-w-[120px] truncate">{f.name}</span>
+                    <button
+                      type="button"
+                      onClick={() => removeImageFile(idx)}
+                      className="text-gcc-maroon hover:opacity-75"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
           <div>
             <label className="mb-1 block text-xs font-medium text-gcc-text">
