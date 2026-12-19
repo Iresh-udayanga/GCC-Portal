@@ -85,6 +85,20 @@ export function FeesRosterSection({
     });
   }, [members, search]);
 
+  const existingPaidMonths = useMemo(() => {
+    if (!payTarget) return [];
+    return Object.keys(paymentsByMember[payTarget.id] || {})
+      .map(Number)
+      .sort((a, b) => a - b);
+  }, [payTarget, paymentsByMember]);
+
+  const monthsToRemove = useMemo(
+    () => existingPaidMonths.filter((m) => !selectedMonths.includes(m)),
+    [existingPaidMonths, selectedMonths]
+  );
+
+  const canSavePayments = selectedMonths.length > 0 || monthsToRemove.length > 0;
+
   const handleAddMember = async (e) => {
     e.preventDefault();
     if (!newMember.display_name_si.trim()) return;
@@ -172,9 +186,24 @@ export function FeesRosterSection({
 
   const openPayModal = (member, initialMonth = selectedMonth) => {
     const memberMonths = paymentsByMember[member.id] || {};
-    const existing = memberMonths[initialMonth];
+    const paidList = Object.keys(memberMonths)
+      .map(Number)
+      .sort((a, b) => a - b);
+    const initialSelection =
+      initialMonth && !paidList.includes(initialMonth)
+        ? [...paidList, initialMonth].sort((a, b) => a - b)
+        : paidList.length > 0
+        ? paidList
+        : initialMonth
+        ? [initialMonth]
+        : [];
+    const existing =
+      (initialMonth && memberMonths[initialMonth]) ||
+      (paidList.length > 0 ? memberMonths[paidList[0]] : null);
+
+    setErrorMsg("");
     setPayTarget(member);
-    setSelectedMonths(initialMonth ? [initialMonth] : []);
+    setSelectedMonths(initialSelection);
     setPayForm({
       amount: existing ? String(existing.amount) : defaultFee || "300",
       payment_method: existing?.payment_method || "cash",
@@ -191,33 +220,51 @@ export function FeesRosterSection({
 
   const handleMarkPaid = async (e) => {
     e.preventDefault();
-    if (!payTarget || selectedMonths.length === 0) return;
+    if (!payTarget || !canSavePayments) return;
     setSaving(true);
     setErrorMsg("");
 
-    const rows = selectedMonths.map((m) => ({
-      club_member_id: payTarget.id,
-      year: selectedYear,
-      month: m,
-      status: "paid",
-      amount: Number(payForm.amount || 0),
-      payment_method: payForm.payment_method,
-      payment_date: payForm.payment_date,
-      marked_by: currentUserId,
-      notes: payForm.notes.trim() || null,
-    }));
+    try {
+      // 1. Delete any previously paid months that were deselected
+      if (monthsToRemove.length > 0) {
+        const { error: deleteError } = await supabase
+          .from("membership_payments")
+          .delete()
+          .eq("club_member_id", payTarget.id)
+          .eq("year", selectedYear)
+          .in("month", monthsToRemove);
 
-    const { error } = await supabase
-      .from("membership_payments")
-      .upsert(rows, { onConflict: "club_member_id,year,month" });
+        if (deleteError) throw deleteError;
+      }
 
-    if (error) {
-      setErrorMsg(error.message);
-    } else {
+      // 2. Upsert all currently selected months as paid
+      if (selectedMonths.length > 0) {
+        const rows = selectedMonths.map((m) => ({
+          club_member_id: payTarget.id,
+          year: selectedYear,
+          month: m,
+          status: "paid",
+          amount: Number(payForm.amount || 0),
+          payment_method: payForm.payment_method,
+          payment_date: payForm.payment_date,
+          marked_by: currentUserId,
+          notes: payForm.notes.trim() || null,
+        }));
+
+        const { error: upsertError } = await supabase
+          .from("membership_payments")
+          .upsert(rows, { onConflict: "club_member_id,year,month" });
+
+        if (upsertError) throw upsertError;
+      }
+
       setPayTarget(null);
       await onRefresh();
+    } catch (err) {
+      setErrorMsg(err.message);
+    } finally {
+      setSaving(false);
     }
-    setSaving(false);
   };
 
   const shortMonths = lang === "en" ? SHORT_MONTHS_EN : SHORT_MONTHS_SI;
@@ -561,7 +608,7 @@ export function FeesRosterSection({
         </div>
       )}
 
-      {/* Multi-Month Mark Paid Modal */}
+      {/* Multi-Month Mark Paid / Unpaid Modal */}
       {payTarget && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
@@ -612,7 +659,7 @@ export function FeesRosterSection({
                           isSelected
                             ? "border-gcc-green bg-gcc-green text-white"
                             : alreadyPaid
-                            ? "border-gcc-green/30 bg-gcc-green/10 text-gcc-green"
+                            ? "border-gcc-maroon/40 bg-gcc-maroon/10 text-gcc-maroon line-through"
                             : "border-gcc-border bg-gcc-bg text-gcc-muted"
                         }`}
                       >
@@ -621,79 +668,101 @@ export function FeesRosterSection({
                     );
                   })}
                 </div>
+                {monthsToRemove.length > 0 && (
+                  <p className="mt-1.5 text-[11px] font-medium text-gcc-maroon">
+                    {lang === "en"
+                      ? `Will remove payment for: ${monthsToRemove.map((m) => shortMonths[m - 1]).join(", ")}`
+                      : `ගෙවීම් ඉවත් කෙරෙන මාස: ${monthsToRemove.map((m) => shortMonths[m - 1]).join(", ")}`}
+                  </p>
+                )}
               </div>
 
-              <div>
-                <label className="mb-1 block text-xs font-medium text-gcc-text">
-                  {t.amountLkr} ({t.perMonth}) *
-                </label>
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  required
-                  value={payForm.amount}
-                  onChange={(e) =>
-                    setPayForm((p) => ({ ...p, amount: e.target.value }))
-                  }
-                  className="min-h-[44px] w-full rounded-xl border border-gcc-border px-3.5 text-sm tabular-nums outline-none focus:border-gcc-green"
-                />
-                <p className="mt-1 text-xs font-semibold text-gcc-green tabular-nums">
-                  {t.total}: {formatLKR(Number(payForm.amount || 0) * selectedMonths.length)}
-                </p>
-              </div>
+              {selectedMonths.length > 0 && (
+                <>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-gcc-text">
+                      {t.amountLkr} ({t.perMonth}) *
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      required
+                      value={payForm.amount}
+                      onChange={(e) =>
+                        setPayForm((p) => ({ ...p, amount: e.target.value }))
+                      }
+                      className="min-h-[44px] w-full rounded-xl border border-gcc-border px-3.5 text-sm tabular-nums outline-none focus:border-gcc-green"
+                    />
+                    <p className="mt-1 text-xs font-semibold text-gcc-green tabular-nums">
+                      {t.total}:{" "}
+                      {formatLKR(Number(payForm.amount || 0) * selectedMonths.length)}
+                    </p>
+                  </div>
 
-              <div>
-                <label className="mb-1 block text-xs font-medium text-gcc-text">
-                  {t.paymentMethod}
-                </label>
-                <select
-                  value={payForm.payment_method}
-                  onChange={(e) =>
-                    setPayForm((p) => ({ ...p, payment_method: e.target.value }))
-                  }
-                  className="min-h-[44px] w-full rounded-xl border border-gcc-border bg-white px-3.5 text-sm outline-none focus:border-gcc-green"
-                >
-                  <option value="cash">{t.cash}</option>
-                  <option value="bank_transfer">{t.bankTransfer}</option>
-                </select>
-              </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-gcc-text">
+                      {t.paymentMethod}
+                    </label>
+                    <select
+                      value={payForm.payment_method}
+                      onChange={(e) =>
+                        setPayForm((p) => ({ ...p, payment_method: e.target.value }))
+                      }
+                      className="min-h-[44px] w-full rounded-xl border border-gcc-border bg-white px-3.5 text-sm outline-none focus:border-gcc-green"
+                    >
+                      <option value="cash">{t.cash}</option>
+                      <option value="bank_transfer">{t.bankTransfer}</option>
+                    </select>
+                  </div>
 
-              <div>
-                <label className="mb-1 block text-xs font-medium text-gcc-text">
-                  {t.date} *
-                </label>
-                <input
-                  type="date"
-                  required
-                  value={payForm.payment_date}
-                  onChange={(e) =>
-                    setPayForm((p) => ({ ...p, payment_date: e.target.value }))
-                  }
-                  className="min-h-[44px] w-full rounded-xl border border-gcc-border px-3.5 text-sm outline-none focus:border-gcc-green"
-                />
-              </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-gcc-text">
+                      {t.date} *
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={payForm.payment_date}
+                      onChange={(e) =>
+                        setPayForm((p) => ({ ...p, payment_date: e.target.value }))
+                      }
+                      className="min-h-[44px] w-full rounded-xl border border-gcc-border px-3.5 text-sm outline-none focus:border-gcc-green"
+                    />
+                  </div>
 
-              <div>
-                <label className="mb-1 block text-xs font-medium text-gcc-text">
-                  {t.notes}
-                </label>
-                <input
-                  type="text"
-                  value={payForm.notes}
-                  onChange={(e) =>
-                    setPayForm((p) => ({ ...p, notes: e.target.value }))
-                  }
-                  className="min-h-[44px] w-full rounded-xl border border-gcc-border px-3.5 text-sm outline-none focus:border-gcc-green"
-                />
-              </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-gcc-text">
+                      {t.notes}
+                    </label>
+                    <input
+                      type="text"
+                      value={payForm.notes}
+                      onChange={(e) =>
+                        setPayForm((p) => ({ ...p, notes: e.target.value }))
+                      }
+                      className="min-h-[44px] w-full rounded-xl border border-gcc-border px-3.5 text-sm outline-none focus:border-gcc-green"
+                    />
+                  </div>
+                </>
+              )}
 
               <button
                 type="submit"
-                disabled={saving || selectedMonths.length === 0}
-                className="min-h-[44px] w-full rounded-xl bg-gcc-green text-sm font-semibold text-white hover:opacity-95 disabled:opacity-50"
+                disabled={saving || !canSavePayments}
+                className={`min-h-[44px] w-full rounded-xl text-sm font-semibold text-white hover:opacity-95 disabled:opacity-50 ${
+                  selectedMonths.length === 0 && monthsToRemove.length > 0
+                    ? "bg-gcc-maroon"
+                    : "bg-gcc-green"
+                }`}
               >
-                {saving ? "..." : t.save}
+                {saving
+                  ? "..."
+                  : selectedMonths.length === 0 && monthsToRemove.length > 0
+                  ? lang === "en"
+                    ? "Remove Selected Payments"
+                    : "තෝරාගත් ගෙවීම් ඉවත් කරන්න"
+                  : t.save}
               </button>
             </form>
           </div>

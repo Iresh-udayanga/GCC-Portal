@@ -147,6 +147,14 @@ export function EventReportsSection({ expenses = [], donations = [] }) {
   const totalExpenses = allExpenses.reduce((sum, e) => sum + e.amount, 0);
   const totalCashDonations = cashDonations.reduce((sum, d) => sum + d.amount, 0);
   const balance = totalCashDonations - totalExpenses;
+  const coveredFromMemberFees = balance < 0 ? Math.abs(balance) : 0;
+
+  const deficitNotice =
+    coveredFromMemberFees > 0
+      ? lang === "en"
+        ? `Shortfall of ${formatLKR(coveredFromMemberFees)} covered from Club Member Fees`
+        : `${formatLKR(coveredFromMemberFees)} ක හිඟ මුදල සාමාජික ගාස්තු වලින් පියවා ඇත`
+      : "";
 
   const clubTitle = t.clubName || "Gonagala Cricket Club";
   const displayEventTitle =
@@ -171,6 +179,7 @@ export function EventReportsSection({ expenses = [], donations = [] }) {
       const rowH = 52;
       const headerH = 160;
       const summaryH = 132;
+      const deficitH = coveredFromMemberFees > 0 ? 58 : 0;
       const sectionHeaderH = 44;
       const tableHeaderH = 42;
       const footerH = 72;
@@ -179,7 +188,7 @@ export function EventReportsSection({ expenses = [], donations = [] }) {
       const cashRows = cashDonations.length > 0 ? cashDonations.length : 0;
       const itemRows = itemDonations.length > 0 ? itemDonations.length : 0;
 
-      let totalH = headerH + summaryH + 24;
+      let totalH = headerH + summaryH + deficitH + 24;
       totalH += sectionHeaderH + tableHeaderH + expRows * rowH + 28;
       if (cashRows > 0) {
         totalH += sectionHeaderH + tableHeaderH + cashRows * rowH + 28;
@@ -289,8 +298,8 @@ export function EventReportsSection({ expenses = [], donations = [] }) {
           label: lang === "en" ? "Net Balance" : "ශේෂය",
           value: formatLKR(balance),
           color: balance >= 0 ? "#0D4533" : "#6B1D2F",
-          bg: "#F9FAFB",
-          border: "#E5E7EB",
+          bg: balance >= 0 ? "#F9FAFB" : "#FDF2F4",
+          border: balance >= 0 ? "#E5E7EB" : "#FBCFE8",
         },
       ];
 
@@ -314,6 +323,23 @@ export function EventReportsSection({ expenses = [], donations = [] }) {
 
       let y = kpiY + summaryH - 14;
       const tableW = width - 96;
+
+      // Deficit / Member Fee Banner
+      if (coveredFromMemberFees > 0) {
+        drawRoundedRect(ctx, 48, y, tableW, 44, 10);
+        ctx.fillStyle = "#FDF2F4";
+        ctx.fill();
+        ctx.strokeStyle = "#FBCFE8";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        ctx.fillStyle = "#6B1D2F";
+        ctx.font = `700 14px ${fontSans}`;
+        ctx.textAlign = "center";
+        ctx.fillText(deficitNotice, width / 2, y + 23);
+        ctx.textAlign = "left";
+        y += deficitH;
+      }
 
       // Helper to draw section title + table header
       const drawTableHeader = (title, cols, bg) => {
@@ -459,7 +485,9 @@ export function EventReportsSection({ expenses = [], donations = [] }) {
       ctx.fillStyle = balance >= 0 ? "#0D4533" : "#6B1D2F";
       ctx.font = `700 14px ${fontSans}`;
       ctx.fillText(
-        `${lang === "en" ? "Net Balance" : "ශේෂය"}: ${formatLKR(balance)}`,
+        coveredFromMemberFees > 0
+          ? `${lang === "en" ? "From Member Fees" : "සාමාජික ගාස්තු වලින්"}: ${formatLKR(coveredFromMemberFees)}`
+          : `${lang === "en" ? "Net Balance" : "ශේෂය"}: ${formatLKR(balance)}`,
         width - 48,
         totalH - 42
       );
@@ -542,7 +570,12 @@ export function EventReportsSection({ expenses = [], donations = [] }) {
     .pill { background: rgba(255,255,255,0.16); border: 1.5px solid #B8924A; border-radius: 999px; padding: 8px 16px; font-size: 13px; font-weight: 700; }
     .content { padding: 24px 28px; }
     .note { margin-bottom: 18px; font-size: 13px; color: #4B5563; background: #F9FAFB; padding: 10px 14px; border-radius: 10px; border: 1px solid #E5E7EB; }
-    .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 22px; }
+    .deficit-banner {
+      margin-bottom: 20px; font-size: 13px; font-weight: 700; color: #6B1D2F;
+      background: #FDF2F4; padding: 12px 16px; border-radius: 10px;
+      border: 1.5px solid #FBCFE8; text-align: center;
+    }
+    .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 18px; }
     .kpi { border-radius: 12px; padding: 14px; border: 1px solid #E5E7EB; background: #F9FAFB; }
     .kpi.green { background: #ECFDF5; border-color: #A7F3D0; }
     .kpi.gold { background: #FFFBEB; border-color: #E5C98B; }
@@ -583,8 +616,10 @@ export function EventReportsSection({ expenses = [], donations = [] }) {
         <div class="kpi green"><div class="kpi-label">${lang === "en" ? "Cash Donations" : "මුදල් ආධාර"}</div><div class="kpi-val" style="color:#0D4533">${formatLKR(totalCashDonations)}</div></div>
         <div class="kpi gold"><div class="kpi-label">${lang === "en" ? "Item Donations" : "භාණ්ඩ ආධාර"}</div><div class="kpi-val" style="color:#B8924A">${itemDonations.length}</div></div>
         <div class="kpi maroon"><div class="kpi-label">${t.expenses}</div><div class="kpi-val" style="color:#6B1D2F">${formatLKR(totalExpenses)}</div></div>
-        <div class="kpi"><div class="kpi-label">${lang === "en" ? "Net Balance" : "ශේෂය"}</div><div class="kpi-val" style="color:${balance >= 0 ? "#0D4533" : "#6B1D2F"}">${formatLKR(balance)}</div></div>
+        <div class="kpi ${balance < 0 ? "maroon" : ""}"><div class="kpi-label">${lang === "en" ? "Net Balance" : "ශේෂය"}</div><div class="kpi-val" style="color:${balance >= 0 ? "#0D4533" : "#6B1D2F"}">${formatLKR(balance)}</div></div>
       </div>
+
+      ${coveredFromMemberFees > 0 ? `<div class="deficit-banner">${deficitNotice}</div>` : ""}
 
       <h2>${lang === "en" ? "1. Expenses" : "1. වියදම්"}</h2>
       <table>
@@ -608,7 +643,11 @@ export function EventReportsSection({ expenses = [], donations = [] }) {
     </div>
     <div class="footer">
       <span>${clubTitle} • ${generatedAt}</span>
-      <strong>${lang === "en" ? "Net Balance" : "ශේෂය"}: ${formatLKR(balance)}</strong>
+      <strong style="color:${balance >= 0 ? "#0D4533" : "#6B1D2F"}">
+        ${coveredFromMemberFees > 0
+          ? `${lang === "en" ? "From Member Fees" : "සාමාජික ගාස්තු වලින්"}: ${formatLKR(coveredFromMemberFees)}`
+          : `${lang === "en" ? "Net Balance" : "ශේෂය"}: ${formatLKR(balance)}`}
+      </strong>
     </div>
   </div>
   <script>window.onload = () => setTimeout(() => window.print(), 400);</script>
@@ -703,6 +742,13 @@ export function EventReportsSection({ expenses = [], donations = [] }) {
             </p>
           </div>
         </div>
+
+        {/* Live Deficit Notice */}
+        {coveredFromMemberFees > 0 && (
+          <div className="rounded-xl border border-gcc-maroon/30 bg-gcc-maroon/10 px-3.5 py-2.5 text-center text-xs font-semibold text-gcc-maroon">
+            {deficitNotice}
+          </div>
+        )}
       </div>
 
       {/* Add Manual Expense / Item Donation */}
