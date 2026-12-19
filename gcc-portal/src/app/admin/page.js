@@ -10,9 +10,11 @@ import { ApprovalsSection } from "../../components/admin/ApprovalsSection";
 import { FeesRosterSection } from "../../components/admin/FeesRosterSection";
 import { ExpensesSection } from "../../components/admin/ExpensesSection";
 import { DonationsSection } from "../../components/admin/DonationsSection";
+import { EventReportsSection } from "../../components/admin/EventReportsSection";
 import { PostsSection } from "../../components/admin/PostsSection";
 import { FormBuilderSection } from "../../components/admin/FormBuilderSection";
 import {
+  CalendarDays,
   ClipboardCheck,
   FilePlus2,
   HandHeart,
@@ -165,6 +167,7 @@ export default function AdminPage() {
     { id: "fees", label: t.feesRoster, icon: Users },
     { id: "expenses", label: t.logExpense, icon: Receipt },
     { id: "donations", label: t.logDonation, icon: HandHeart },
+    { id: "events", label: t.eventReports || "Event Reports", icon: CalendarDays },
     { id: "posts", label: t.createPost, icon: Newspaper },
     { id: "forms", label: t.formBuilder, icon: FilePlus2 },
   ];
@@ -248,6 +251,8 @@ export default function AdminPage() {
             defaultDate={todayIso}
             onRefresh={handleRefresh}
           />
+        ) : activeTab === "events" ? (
+          <EventReportsSection expenses={expenses} donations={donations} />
         ) : activeTab === "posts" ? (
           <PostsSection
             posts={posts}
